@@ -13,16 +13,25 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var memberFilter string
+var (
+	memberFilter   string
+	listPRs        bool
+	listCommits    bool
+)
 
 var teamCmd = &cobra.Command{
 	Use:         "team <org>",
 	Short:       "Team contribution stats — today, trends, per-member breakdown",
-	Long:        "View team-level GitHub stats for an organization you belong to.\nShows today's totals + per-member breakdown + per-member sparklines for the last N days.",
+	Long:        "View team-level GitHub stats for an organization you belong to.\nShows today's totals + per-member breakdown + per-member sparklines for the last N days.\n\nWith --prs or --commits, emits a flat per-day-grouped listing instead of the dashboard.",
 	Annotations: map[string]string{"group": groupTeam},
 	Args:        cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		org := args[0]
+
+		// validate listing flags up front
+		if listPRs && listCommits {
+			return fmt.Errorf("--prs and --commits are mutually exclusive")
+		}
 
 		stop := startSpinner(fmt.Sprintf("Listing %s members...", org))
 		members, _, err := client.ListOrgMembersCached(org, fetchOpts())
@@ -32,6 +41,14 @@ var teamCmd = &cobra.Command{
 		}
 		if len(members) == 0 {
 			return fmt.Errorf("no members found for org %s (check access)", org)
+		}
+
+		// listing mode short-circuits the dashboard
+		if listPRs {
+			return runTeamPRsList(org, members)
+		}
+		if listCommits {
+			return runTeamCommitsList(org, members)
 		}
 
 		if memberFilter != "" {
@@ -310,5 +327,7 @@ func renderMemberSparklines(label string, members []gh.MemberStats, perMember ma
 
 func init() {
 	teamCmd.Flags().StringVar(&memberFilter, "member", "", "Filter to a specific team member")
+	teamCmd.Flags().BoolVar(&listPRs, "prs", false, "List merged PRs by team in the window (skips dashboard)")
+	teamCmd.Flags().BoolVar(&listCommits, "commits", false, "List commits by team in the window (skips dashboard)")
 	rootCmd.AddCommand(teamCmd)
 }
