@@ -10,14 +10,16 @@ import (
 	"time"
 )
 
-const cacheVersion = 3
+const cacheVersion = 4
 
 type cacheEntry struct {
-	FetchedAt    time.Time      `json:"fetched_at"`
-	Contribs     *Contributions `json:"contribs,omitempty"`
-	TeamStats    *TeamStats     `json:"team_stats,omitempty"`
-	OrgList      []Org          `json:"org_list,omitempty"`
-	OrgMembers   []string       `json:"org_members,omitempty"`
+	FetchedAt  time.Time      `json:"fetched_at"`
+	Contribs   *Contributions `json:"contribs,omitempty"`
+	TeamStats  *TeamStats     `json:"team_stats,omitempty"`
+	OrgList    []Org          `json:"org_list,omitempty"`
+	OrgMembers []string       `json:"org_members,omitempty"`
+	MergedPRs  []MergedPR     `json:"merged_prs,omitempty"`
+	Commits    []RepoCommit   `json:"commits,omitempty"`
 }
 
 type cacheFile struct {
@@ -101,6 +103,14 @@ func orgsKey(username string) string {
 
 func membersKey(org string) string {
 	return "members|" + org
+}
+
+func prsListKey(org string, from, to time.Time) string {
+	return fmt.Sprintf("prslist|%s|%s|%s", org, from.Format("2006-01-02"), to.Format("2006-01-02"))
+}
+
+func commitsListKey(org string, from, to time.Time) string {
+	return fmt.Sprintf("commitslist|%s|%s|%s", org, from.Format("2006-01-02"), to.Format("2006-01-02"))
 }
 
 // FetchContributionsCached wraps FetchContributions with disk cache.
@@ -196,6 +206,54 @@ func (c *Client) ListOrgMembersCached(org string, opts FetchOptions) ([]string, 
 	cf.Entries[key] = cacheEntry{FetchedAt: time.Now(), OrgMembers: members}
 	_ = saveCache(cf)
 	return members, false, nil
+}
+
+// SearchMergedPRsCached wraps SearchMergedPRs with disk cache.
+func (c *Client) SearchMergedPRsCached(org string, from, to time.Time, opts FetchOptions) ([]MergedPR, bool, error) {
+	key := prsListKey(org, from, to)
+	cf := loadCache()
+
+	if !opts.NoCache {
+		if entry, ok := cf.Entries[key]; ok && entry.MergedPRs != nil {
+			today := startOfDay(time.Now())
+			isCurrent := !to.Before(today)
+			if !isCurrent || time.Since(entry.FetchedAt) < opts.CacheTTL {
+				return entry.MergedPRs, true, nil
+			}
+		}
+	}
+
+	prs, err := c.SearchMergedPRs(org, from, to)
+	if err != nil {
+		return nil, false, err
+	}
+	cf.Entries[key] = cacheEntry{FetchedAt: time.Now(), MergedPRs: prs}
+	_ = saveCache(cf)
+	return prs, false, nil
+}
+
+// SearchCommitsCached wraps SearchCommits with disk cache.
+func (c *Client) SearchCommitsCached(org string, from, to time.Time, opts FetchOptions) ([]RepoCommit, bool, error) {
+	key := commitsListKey(org, from, to)
+	cf := loadCache()
+
+	if !opts.NoCache {
+		if entry, ok := cf.Entries[key]; ok && entry.Commits != nil {
+			today := startOfDay(time.Now())
+			isCurrent := !to.Before(today)
+			if !isCurrent || time.Since(entry.FetchedAt) < opts.CacheTTL {
+				return entry.Commits, true, nil
+			}
+		}
+	}
+
+	commits, err := c.SearchCommits(org, from, to)
+	if err != nil {
+		return nil, false, err
+	}
+	cf.Entries[key] = cacheEntry{FetchedAt: time.Now(), Commits: commits}
+	_ = saveCache(cf)
+	return commits, false, nil
 }
 
 func startOfDay(t time.Time) time.Time {
