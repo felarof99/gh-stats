@@ -47,11 +47,13 @@ func (c *Client) FetchPRDetail(spec string) (*PRDetail, error) {
 	}
 	repoSlug := owner + "/" + repo
 
-	if num, ok := asPRNumber(ident); ok {
-		return fetchByPRNumber(repoSlug, repo, num)
-	}
+	// SHA wins over PR number for ≥7-char identifiers — long all-digit
+	// strings are far more likely to be short SHAs than PR numbers.
 	if shaRE.MatchString(ident) {
 		return fetchBySHA(repoSlug, repo, ident)
+	}
+	if num, ok := asPRNumber(ident); ok {
+		return fetchByPRNumber(repoSlug, repo, num)
 	}
 	return nil, fmt.Errorf("could not parse %q as PR number or SHA", ident)
 }

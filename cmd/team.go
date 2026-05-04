@@ -14,9 +14,9 @@ import (
 )
 
 var (
-	memberFilter   string
-	listPRs        bool
-	listCommits    bool
+	memberFilter string
+	listPRs      bool
+	listCommits  bool
 )
 
 var teamCmd = &cobra.Command{

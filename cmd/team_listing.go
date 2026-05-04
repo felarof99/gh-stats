@@ -26,9 +26,9 @@ type prDayTotals struct {
 }
 
 type prDay struct {
-	Date   string         `json:"date"`
-	Totals prDayTotals    `json:"totals"`
-	PRs    []gh.MergedPR  `json:"prs"`
+	Date   string        `json:"date"`
+	Totals prDayTotals   `json:"totals"`
+	PRs    []gh.MergedPR `json:"prs"`
 }
 
 type prsEnvelope struct {

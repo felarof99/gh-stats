@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -199,9 +200,9 @@ func (c *Client) graphqlSearch(q, cursor string) ([]byte, error) {
 
 type searchCommitsResponse struct {
 	Items []struct {
-		SHA    string `json:"sha"`
+		SHA     string `json:"sha"`
 		HTMLURL string `json:"html_url"`
-		Commit struct {
+		Commit  struct {
 			Author struct {
 				Date string `json:"date"`
 				Name string `json:"name"`
@@ -231,7 +232,7 @@ func (c *Client) SearchCommits(org string, from, to time.Time) ([]RepoCommit, er
 	for page := 1; page <= 10; page++ {
 		// REST search caps at 1000 results — 10 pages × 100 per page
 		path := fmt.Sprintf("/search/commits?q=%s&per_page=100&page=%d&sort=author-date&order=desc",
-			urlEncode(q), page)
+			url.QueryEscape(q), page)
 		body, err := c.restGetWithAccept(path, "application/vnd.github.cloak-preview+json")
 		if err != nil {
 			return nil, err
@@ -268,8 +269,8 @@ func (c *Client) SearchCommits(org string, from, to time.Time) ([]RepoCommit, er
 
 // restGetWithAccept is a sibling to restGet that lets the caller supply a non-default Accept.
 func (c *Client) restGetWithAccept(path, accept string) ([]byte, error) {
-	url := "https://api.github.com" + path
-	req, err := http.NewRequest("GET", url, nil)
+	endpoint := "https://api.github.com" + path
+	req, err := http.NewRequest("GET", endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -291,12 +292,3 @@ func (c *Client) restGetWithAccept(path, accept string) ([]byte, error) {
 	return body, nil
 }
 
-func urlEncode(s string) string {
-	// minimal encoder for the q= query — only needs space and a few special chars
-	r := strings.NewReplacer(
-		" ", "+",
-		":", "%3A",
-		"/", "%2F",
-	)
-	return r.Replace(s)
-}
